@@ -23,6 +23,7 @@ import {
   Settings2,
   ShieldCheck,
   Stethoscope,
+  UserCheck,
   UsersRound,
   X,
 } from 'lucide-react'
@@ -35,6 +36,7 @@ const pages = [
   ['patients', 'Patients', UsersRound],
   ['appointments', 'Appointments', CalendarDays],
   ['doctors', 'Care team', Stethoscope],
+  ['receptionists', 'Receptionists', UserCheck],
   ['departments', 'Departments', Activity],
   ['records', 'Medical records', ClipboardList],
   ['billing', 'Billing', CreditCard],
@@ -53,6 +55,7 @@ const titles = {
   patients: ['Patients', 'PATIENT DIRECTORY'],
   appointments: ['Appointments', 'SCHEDULE & VISITS'],
   doctors: ['Care team', 'CLINICAL STAFF'],
+  receptionists: ['Receptionists', 'FRONT DESK STAFF'],
   departments: ['Departments', 'HOSPITAL DIRECTORY'],
   records: ['Medical records', 'CLINICAL NOTES'],
   billing: ['Billing', 'REVENUE & PAYMENTS'],
@@ -63,6 +66,7 @@ const descriptions = {
   patients: 'Keep patient contact details and demographics up to date.',
   appointments: 'Coordinate visits across clinicians and departments.',
   doctors: 'Manage clinician profiles and department assignments.',
+  receptionists: 'Manage front-desk receptionist accounts and login access.',
   departments: 'Organize clinical services across the hospital.',
   records: 'Review diagnoses, treatments, and prescriptions.',
   billing: 'Track balances and record completed payments.',
@@ -73,6 +77,7 @@ const singularLabel = {
   patients: 'patient',
   appointments: 'appointment',
   doctors: 'clinician',
+  receptionists: 'receptionist',
   departments: 'department',
   records: 'record',
   billing: 'bill',
@@ -582,6 +587,7 @@ function Workspace({ token, user, onSignOut }) {
     (page === 'appointments' && ['admin', 'doctor', 'receptionist'].includes(user.role)) ||
     (page === 'departments' && user.role === 'admin') ||
     (page === 'doctors' && user.role === 'admin') ||
+    (page === 'receptionists' && user.role === 'admin') ||
     (page === 'billing' && ['admin', 'receptionist'].includes(user.role)) ||
     (page === 'records' && ['admin', 'doctor'].includes(user.role))
 
@@ -1031,6 +1037,12 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
       ['consultation_fee', 'Consultation fee'],
       ['email', 'Email'],
     ],
+    receptionists: [
+      ['name', 'Name'],
+      ['email', 'Email'],
+      ['role', 'Role'],
+      ['created_at', 'Created'],
+    ],
     departments: [
       ['name', 'Name'],
       ['description', 'Description'],
@@ -1062,7 +1074,8 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
   const canEdit =
     (page === 'patients' && ['admin', 'receptionist'].includes(role)) ||
     (page === 'departments' && role === 'admin') ||
-    (page === 'doctors' && role === 'admin')
+    (page === 'doctors' && role === 'admin') ||
+    (page === 'receptionists' && role === 'admin')
 
   // Agar koi bhi action available na ho to Actions column header hi hide kar dete hain
   const hasActions = canEdit || page === 'appointments' || page === 'billing'
@@ -1210,6 +1223,12 @@ function FormModal({ modal, refs, saving, modalError, close, submit }) {
       { name: 'specialization', label: 'Specialty', required: true },
       { name: 'phone', label: 'Phone', type: 'tel' },
       { name: 'consultation_fee', label: 'Consultation fee (Rs)', type: 'number', min: '0', step: '0.01' },
+    ],
+    receptionists: [
+      { name: 'name', label: 'Full name', required: true },
+      { name: 'email', label: 'Work email', type: 'email', required: true },
+      // Password sirf naya receptionist banate waqt chahiye hota hai, edit karte waqt hide ho jata hai
+      { name: 'password', label: 'Temporary password', type: 'password', required: true, createOnly: true },
     ],
     billing: [
       { name: 'patient_id', label: 'Patient', type: 'select', source: 'patients', required: true },

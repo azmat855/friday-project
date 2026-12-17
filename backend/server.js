@@ -6,6 +6,7 @@ import authRoutes from './routes/authRoutes.js'
 import patientsRoutes from './routes/patientsRoutes.js'
 import departmentsRoutes from './routes/departmentsRoutes.js'
 import doctorsRoutes from './routes/doctorsRoutes.js'
+import receptionistsRoutes from './routes/receptionistsRoutes.js'
 import appointmentsRoutes from './routes/appointmentsRoutes.js'
 import medicalRecordsRoutes from './routes/medicalRecordsRoutes.js'
 import billingRoutes from './routes/billingRoutes.js'
@@ -43,6 +44,7 @@ app.use('/api/auth', authRoutes)
 app.use('/api/patients', patientsRoutes)
 app.use('/api/departments', departmentsRoutes)
 app.use('/api/doctors', doctorsRoutes)
+app.use('/api/receptionists', receptionistsRoutes)
 app.use('/api/appointments', appointmentsRoutes)
 app.use('/api/medical-records', medicalRecordsRoutes)
 app.use('/api/billing', billingRoutes)
