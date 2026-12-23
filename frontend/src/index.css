@@ -727,6 +727,48 @@ h1, h2, h3, p { margin-top: 0; }
 
 /* Data Toolbar & Tables */
 .data-page { display: grid; gap: 14px; }
+
+/* Records page ke andar Supabase tables ke liye segmented tabs */
+.table-tabs {
+  display: inline-flex;
+  width: fit-content;
+  max-width: 100%;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  overflow-x: auto;
+}
+.table-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--slate-600);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: background-color .15s ease, color .15s ease;
+}
+.table-tab:hover { background: var(--slate-50); color: var(--slate-950); }
+.table-tab--active { background: var(--primary); color: #fff; }
+.table-tab--active:hover { background: var(--primary-hover); color: #fff; }
+.table-tab__count {
+  min-width: 22px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--slate-100);
+  color: var(--slate-600);
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.table-tab--active .table-tab__count { background: rgba(255, 255, 255, .22); color: #fff; }
 .data-toolbar {
   display: flex;
   align-items: center;
@@ -788,6 +830,8 @@ tbody td {
 }
 .avatar--profile { width: 32px; height: 32px; }
 .table-actions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; white-space: nowrap; }
+.btn-partial { color: #0369a1; border-color: #bae6fd; background: #f0f9ff; }
+.bill-pending-note { font-size: 11px; font-weight: 600; color: #b45309; background: var(--warning-soft); padding: 3px 8px; border-radius: 999px; white-space: nowrap; }
 
 .status-badge {
   display: inline-flex;
@@ -806,6 +850,7 @@ tbody td {
 .status-badge--completed, .status-badge--paid { background: var(--success-soft); color: var(--success); }
 .status-badge--cancelled { background: var(--danger-soft); color: var(--danger); }
 .status-badge--pending { background: var(--warning-soft); color: #b45309; }
+.status-badge--partial { background: #e0f2fe; color: #0369a1; }
 
 .rx-pill {
   display: inline-block;
@@ -816,6 +861,16 @@ tbody td {
   color: var(--slate-700);
   font-size: 11px;
   font-weight: 500;
+}
+.rx-pill--medicine {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+  font-weight: 600;
 }
 
 .empty-state {
@@ -916,6 +971,53 @@ tbody td {
 }
 .modal-actions .button { min-width: 112px; }
 
+/* Modal ke andar prescriptions ka multi-row editor (alag prescriptions table) */
+.rx-editor {
+  margin-top: 18px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--slate-50);
+  display: grid;
+  gap: 8px;
+}
+.rx-editor__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: var(--slate-950);
+  font-size: 13px;
+  font-weight: 700;
+}
+.rx-editor__head span { display: inline-flex; align-items: center; gap: 6px; }
+.rx-editor__head small { color: var(--slate-400); font-size: 11px; font-weight: 500; }
+.rx-editor__grid {
+  display: grid;
+  grid-template-columns: 1.3fr 1fr 1fr 34px;
+  gap: 8px;
+  align-items: center;
+}
+.rx-editor__grid--head span {
+  color: var(--slate-500);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .6px;
+  text-transform: uppercase;
+}
+.rx-editor__grid input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--slate-200);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  color: var(--slate-950);
+  padding: 7px 10px;
+  font-size: 13px;
+}
+.rx-editor__grid input:focus { outline: 2px solid #99d5cb; outline-offset: 1px; border-color: var(--primary); }
+.rx-editor__grid .icon-button:disabled { opacity: .4; cursor: not-allowed; }
+
 /* Responsive */
 @media (max-width: 1080px) {
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -951,6 +1053,9 @@ tbody td {
   .schedule-row { grid-template-columns: 1fr auto; gap: 8px; }
   .schedule-doctor { text-align: left; }
   .form-grid { grid-template-columns: 1fr; }
+  .rx-editor__grid { grid-template-columns: 1fr 1fr 34px; }
+  .rx-editor__grid--head { display: none; }
+  .rx-editor__grid input:nth-child(3) { grid-column: 1 / 3; }
   .modal-backdrop { padding: 0; align-items: end; }
   .modal { width: 100%; max-height: 92vh; border-radius: 14px 14px 0 0; }
   .notification-menu { position: fixed; top: 58px; right: 10px; left: 10px; width: auto; }

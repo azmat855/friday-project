@@ -1,6 +1,6 @@
 CREATE TABLE IF NOT EXISTS users (
-  id BIGSERIAL PRIMARY KEY,
-  full_name TEXT NOT NULL,
+  id SERIAL PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   role TEXT NOT NULL CHECK (role IN ('admin', 'doctor', 'receptionist')),
@@ -8,22 +8,22 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 CREATE TABLE IF NOT EXISTS departments (
-  id BIGSERIAL PRIMARY KEY,
+  id SERIAL PRIMARY KEY,
   name TEXT NOT NULL UNIQUE,
   description TEXT
 );
 
 CREATE TABLE IF NOT EXISTS doctors (
-  id BIGSERIAL PRIMARY KEY,
-  user_id BIGINT NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
-  department_id BIGINT NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
+  department_id INT NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
   specialization TEXT NOT NULL,
   license_number TEXT UNIQUE
 );
 
 CREATE TABLE IF NOT EXISTS patients (
-  id BIGSERIAL PRIMARY KEY,
-  full_name TEXT NOT NULL,
+  id SERIAL PRIMARY KEY,
+  name TEXT NOT NULL,
   date_of_birth DATE,
   gender TEXT,
   phone TEXT,
@@ -33,9 +33,9 @@ CREATE TABLE IF NOT EXISTS patients (
 );
 
 CREATE TABLE IF NOT EXISTS appointments (
-  id BIGSERIAL PRIMARY KEY,
-  doctor_id BIGINT NOT NULL REFERENCES doctors(id) ON DELETE RESTRICT,
-  patient_id BIGINT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  id SERIAL PRIMARY KEY,
+  doctor_id INT NOT NULL REFERENCES doctors(id) ON DELETE RESTRICT,
+  patient_id INT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
   appointment_date DATE NOT NULL,
   appointment_time TIME NOT NULL,
   reason TEXT,
@@ -45,32 +45,31 @@ CREATE TABLE IF NOT EXISTS appointments (
 );
 
 CREATE TABLE IF NOT EXISTS medical_records (
-  id BIGSERIAL PRIMARY KEY,
-  patient_id BIGINT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
-  doctor_id BIGINT NOT NULL REFERENCES doctors(id) ON DELETE RESTRICT,
-  appointment_id BIGINT REFERENCES appointments(id) ON DELETE SET NULL,
+  id SERIAL PRIMARY KEY,
+  patient_id INT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  doctor_id INT NOT NULL REFERENCES doctors(id) ON DELETE RESTRICT,
+  appointment_id INT REFERENCES appointments(id) ON DELETE SET NULL,
   diagnosis TEXT NOT NULL,
   notes TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE TABLE IF NOT EXISTS prescriptions (
-  id BIGSERIAL PRIMARY KEY,
-  medical_record_id BIGINT NOT NULL REFERENCES medical_records(id) ON DELETE CASCADE,
-  medication_name TEXT NOT NULL,
-  dosage TEXT,
-  frequency TEXT,
-  duration TEXT,
-  instructions TEXT
+  id SERIAL PRIMARY KEY,
+  record_id INT NOT NULL REFERENCES medical_records(id) ON DELETE CASCADE,
+  medicine VARCHAR NOT NULL,
+  dosage VARCHAR,
+  duration VARCHAR
 );
 
 CREATE TABLE IF NOT EXISTS billing (
-  id BIGSERIAL PRIMARY KEY,
-  patient_id BIGINT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
-  appointment_id BIGINT REFERENCES appointments(id) ON DELETE SET NULL,
+  id SERIAL PRIMARY KEY,
+  patient_id INT NOT NULL REFERENCES patients(id) ON DELETE RESTRICT,
+  appointment_id INT REFERENCES appointments(id) ON DELETE SET NULL,
   amount NUMERIC(12, 2) NOT NULL CHECK (amount >= 0),
+  paid_amount NUMERIC(12, 2) NOT NULL DEFAULT 0 CHECK (paid_amount >= 0),
   description TEXT,
-  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid','partial')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   paid_at TIMESTAMPTZ
 );

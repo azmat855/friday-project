@@ -42,6 +42,49 @@ export async function createMedicalRecord(req, res) {
   }
 }
 
+export async function deleteMedicalRecord(req, res) {
+  try {
+    const result = await pool.query('DELETE FROM medical_records WHERE id = $1 RETURNING id', [req.params.id])
+    if (!result.rows[0]) return res.status(404).json({ message: 'Medical record not found' })
+    return res.json({ message: 'Record deleted' })
+  } catch (error) {
+    console.error('Delete medical record failed:', error)
+    return res.status(500).json({ message: 'Unable to delete medical record' })
+  }
+}
+
+// Prescriptions table ka flat list (frontend mein alag "Prescriptions" tab ke liye)
+export async function listPrescriptions(req, res) {
+  try {
+    const { patient_id, record_id } = req.query
+    const filters = []
+    const values = []
+    if (patient_id) {
+      values.push(patient_id)
+      filters.push(`mr.patient_id = $${values.length}`)
+    }
+    if (record_id) {
+      values.push(record_id)
+      filters.push(`rx.record_id = $${values.length}`)
+    }
+    const where = filters.length ? `WHERE ${filters.join(' AND ')}` : ''
+    const result = await pool.query(
+      `SELECT rx.id, rx.record_id, rx.medicine, rx.dosage, rx.duration,
+       mr.patient_id, p.name AS patient_name, mr.doctor_id, u.name AS doctor_name,
+       mr.diagnosis, mr.created_at
+       FROM prescriptions rx JOIN medical_records mr ON mr.id = rx.record_id
+       JOIN patients p ON p.id = mr.patient_id
+       JOIN doctors d ON d.id = mr.doctor_id JOIN users u ON u.id = d.user_id
+       ${where} ORDER BY mr.created_at DESC, rx.id DESC`,
+      values,
+    )
+    return res.json(result.rows)
+  } catch (error) {
+    console.error('List prescriptions failed:', error)
+    return res.status(500).json({ message: 'Unable to load prescriptions' })
+  }
+}
+
 export async function listMedicalRecords(req, res) {
   try {
     const { patient_id } = req.query
@@ -51,7 +94,8 @@ export async function listMedicalRecords(req, res) {
       `SELECT mr.id, mr.patient_id, p.name AS patient_name, mr.doctor_id,
        u.name AS doctor_name, mr.diagnosis, mr.treatment, mr.created_at,
        COALESCE(json_agg(json_build_object('id', rx.id, 'medicine', rx.medicine,
-         'dosage', rx.dosage, 'duration', rx.duration)) FILTER (WHERE rx.id IS NOT NULL), '[]') AS prescriptions
+         'dosage', rx.dosage, 'duration', rx.duration))
+         FILTER (WHERE rx.id IS NOT NULL), '[]') AS prescriptions
        FROM medical_records mr JOIN patients p ON p.id = mr.patient_id
        JOIN doctors d ON d.id = mr.doctor_id JOIN users u ON u.id = d.user_id
        LEFT JOIN prescriptions rx ON rx.record_id = mr.id ${where}

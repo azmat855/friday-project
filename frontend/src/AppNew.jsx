@@ -18,11 +18,13 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Pill,
   Plus,
   Search,
   Settings2,
   ShieldCheck,
   Stethoscope,
+  Trash2,
   UserCheck,
   UsersRound,
   X,
@@ -293,6 +295,8 @@ function Login({ onLogin }) {
 function Workspace({ token, user, onSignOut }) {
   // Active tab/page state (default: 'dashboard')
   const [page, setPage] = useState('dashboard')
+  // Medical records page ke andar do alag tabs: 'records' (medical_records table) ya 'prescriptions' (prescriptions table)
+  const [recordTab, setRecordTab] = useState('records')
   // Table pages ke rows (patients, appointments, doctors, etc.)
   const [rows, setRows] = useState([])
   // Dashboard KPI counts aur billing total
@@ -443,17 +447,35 @@ function Workspace({ token, user, onSignOut }) {
     }
   }, [modal, token])
 
+  // Records page par "Prescriptions" tab khula ho to har medical record ki nested prescriptions ko flat list mein badal dete hain
+  // Note: diagnosis jaan boojh kar shamil nahi karte — Prescriptions tab sirf prescriptions table ka data dikhata hai
+  const prescriptionRows = useMemo(() => {
+    if (page !== 'records') return []
+    return rows.flatMap((record) =>
+      (record.prescriptions || []).map((rx) => ({
+        ...rx,
+        record_id: record.id,
+        patient_name: record.patient_name,
+        doctor_name: record.doctor_name,
+        created_at: record.created_at,
+      })),
+    )
+  }, [page, rows])
+
+  // Active tab ke mutabiq rows: Records tab par medical records, Prescriptions tab par flat prescriptions
+  const activeRows = page === 'records' && recordTab === 'prescriptions' ? prescriptionRows : rows
+
   // Search query ke mutabiq table rows filter karte hain (nested prescriptions array bhi search hoti hai)
   const visible = useMemo(() => {
     const q = search.trim().toLowerCase()
-    if (!q) return rows
-    return rows.filter((row) =>
+    if (!q) return activeRows
+    return activeRows.filter((row) =>
       Object.values(row).some((val) => {
         if (Array.isArray(val)) return JSON.stringify(val).toLowerCase().includes(q)
         return String(val ?? '').toLowerCase().includes(q)
       }),
     )
-  }, [rows, search])
+  }, [activeRows, search])
 
   // Unread notifications ki ginti bell badge ke liye
   const unread = notifications.filter((n) => !readIds.includes(n.id)).length
@@ -462,6 +484,7 @@ function Workspace({ token, user, onSignOut }) {
   function navigate(next) {
     if (permitted.includes(next)) {
       setPage(next)
+      setRecordTab('records')
       setSearch('')
       setError('')
       setMobileNav(false)
@@ -504,21 +527,21 @@ function Workspace({ token, user, onSignOut }) {
     if (form.amount !== undefined) {
       form.amount = form.amount === '' ? '' : Number(form.amount)
     }
+    if (form.paid_amount !== undefined) {
+      form.paid_amount = form.paid_amount === '' ? undefined : Number(form.paid_amount)
+    }
 
     // Medical record ke liye flat medicine/dosage/duration fields ko backend ke prescriptions array mein wrap karte hain
     if (modal.page === 'records') {
-      form.prescriptions = form.medicine?.trim()
-        ? [
-            {
-              medicine: form.medicine.trim(),
-              dosage: form.dosage?.trim() || null,
-              duration: form.duration?.trim() || null,
-            },
-          ]
-        : []
-      delete form.medicine
-      delete form.dosage
-      delete form.duration
+      // Modal ka hidden input prescriptions rows ko JSON string mein bhejta hai
+      const rows = typeof form.prescriptions === 'string' ? JSON.parse(form.prescriptions || '[]') : []
+      form.prescriptions = rows
+        .map((p) => ({
+          medicine: p.medicine?.trim(),
+          dosage: p.dosage?.trim() || null,
+          duration: p.duration?.trim() || null,
+        }))
+        .filter((p) => p.medicine)
     }
 
     try {
@@ -542,10 +565,16 @@ function Workspace({ token, user, onSignOut }) {
   // Record delete karne ka handler (confirmation dialog ke baad DELETE request bhejta hai)
   async function remove(item) {
     const label = item.name || item.doctor_name || `#${item.id}`
-    if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return
+    const message =
+      page === 'records'
+        ? `Delete medical record of ${item.patient_name || label} (${item.diagnosis})? This cannot be undone.`
+        : `Delete ${label}? This cannot be undone.`
+    if (!window.confirm(message)) return
     setError('')
     try {
-      await apiRequest(`/${page}/${item.id}`, { method: 'DELETE', token })
+      // Backend route '/medical-records' hai jabke frontend page state 'records' hai
+      const base = page === 'records' ? 'medical-records' : page
+      await apiRequest(`/${base}/${item.id}`, { method: 'DELETE', token })
       setToast('Record deleted')
       setRevision((v) => v + 1)
     } catch (err) {
@@ -575,6 +604,37 @@ function Workspace({ token, user, onSignOut }) {
     try {
       await apiRequest(`/billing/${item.id}/pay`, { method: 'PATCH', token })
       setToast('Payment recorded')
+      setRevision((v) => v + 1)
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  // Bill ka status (pending / paid / partial) update karne ka handler
+  // Partial ke liye paid_amount prompt karte hain taake kitna paid aur pending hai wo pata chale
+  async function billStatus(item, nextStatus) {
+    setError('')
+    const body = { status: nextStatus }
+    if (nextStatus === 'partial') {
+      const paidInput = window.prompt(
+        `Bill amount: Rs ${Number(item.amount).toFixed(2)}\nKitna amount paid hua? (0 se ${Number(item.amount).toFixed(2)} ke beech)`,
+        item.paid_amount ?? '',
+      )
+      if (paidInput === null) return
+      const paid = Number(paidInput)
+      if (paidInput.trim() === '' || !Number.isFinite(paid) || paid <= 0 || paid >= Number(item.amount)) {
+        setError(`Paid amount 0 se ${Number(item.amount).toFixed(2)} ke beech hona chahiye`)
+        return
+      }
+      body.paid_amount = paid
+    }
+    try {
+      await apiRequest(`/billing/${item.id}/status`, {
+        method: 'PATCH',
+        token,
+        body: JSON.stringify(body),
+      })
+      setToast(`Bill marked ${nextStatus}`)
       setRevision((v) => v + 1)
     } catch (err) {
       setError(err.message)
@@ -795,10 +855,40 @@ function Workspace({ token, user, onSignOut }) {
                 )}
               </div>
 
+              {/* Medical records page par do Supabase tables ke liye alag tabs: medical_records aur prescriptions */}
+              {page === 'records' && (
+                <div className="table-tabs" role="tablist" aria-label="Medical data tables">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={recordTab === 'records'}
+                    className={`table-tab ${recordTab === 'records' ? 'table-tab--active' : ''}`}
+                    onClick={() => setRecordTab('records')}
+                  >
+                    <ClipboardList size={15} /> Medical records
+                    <span className="table-tab__count">{rows.length}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={recordTab === 'prescriptions'}
+                    className={`table-tab ${recordTab === 'prescriptions' ? 'table-tab--active' : ''}`}
+                    onClick={() => setRecordTab('prescriptions')}
+                  >
+                    <Pill size={15} /> Prescriptions
+                    <span className="table-tab__count">{prescriptionRows.length}</span>
+                  </button>
+                </div>
+              )}
+
               <div className="data-toolbar">
                 <span className="record-count">
                   <i className="record-count__dot" />{' '}
-                  {loading ? 'Updating records...' : `${visible.length} ${visible.length === 1 ? 'record' : 'records'}`}
+                  {loading
+                    ? 'Updating records...'
+                    : page === 'records' && recordTab === 'prescriptions'
+                      ? `${visible.length} ${visible.length === 1 ? 'prescription' : 'prescriptions'}`
+                      : `${visible.length} ${visible.length === 1 ? 'record' : 'records'}`}
                 </span>
                 <button
                   type="button"
@@ -819,11 +909,12 @@ function Workspace({ token, user, onSignOut }) {
               )}
 
               <Table
-                page={page}
+                page={page === 'records' && recordTab === 'prescriptions' ? 'prescriptions' : page}
                 rows={visible}
                 loading={loading}
                 status={status}
                 paid={paid}
+                billStatus={billStatus}
                 edit={(item) => openModal({ page, item })}
                 remove={remove}
                 role={user.role}
@@ -989,7 +1080,7 @@ function Dashboard({ metrics, appointments, loading, error, permitted, onNavigat
 }
 
 // Reusable data table: har entity (patients, appointments, doctors, etc.) ke liye columns aur actions render karta hai
-function Table({ page, rows, loading, status, paid, edit, remove, role }) {
+function Table({ page, rows, loading, status, paid, billStatus, edit, remove, role }) {
   if (loading) {
     return (
       <div className="table-panel">
@@ -1005,7 +1096,11 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
       <div className="table-panel">
         <div className="empty-state">
           <h3>Nothing here yet</h3>
-          <p>No matching records found. Add a record to get started.</p>
+          <p>
+            {page === 'prescriptions'
+              ? 'No prescriptions found. Add a medical record with a prescription to get started.'
+              : 'No matching records found. Add a record to get started.'}
+          </p>
         </div>
       </div>
     )
@@ -1055,9 +1150,20 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
       ['prescriptions', 'Prescriptions'],
       ['created_at', 'Created'],
     ],
+    // Prescriptions tab: medical_records table se alag, prescriptions table ka flat view
+    // (diagnosis sirf Medical records tab ki column hai, is tab mein nahi)
+    prescriptions: [
+      ['patient_name', 'Patient'],
+      ['medicine', 'Medicine'],
+      ['dosage', 'Dosage'],
+      ['duration', 'Duration'],
+      ['doctor_name', 'Clinician'],
+      ['created_at', 'Created'],
+    ],
     billing: [
       ['patient_name', 'Patient'],
       ['amount', 'Amount'],
+      ['paid_amount', 'Paid'],
       ['status', 'Status'],
       ['created_at', 'Created'],
     ],
@@ -1077,8 +1183,11 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
     (page === 'doctors' && role === 'admin') ||
     (page === 'receptionists' && role === 'admin')
 
+  // Medical records sirf admin/doctor delete kar sakte hain (backend allowRoles ke mutabiq)
+  const canDeleteRecord = page === 'records' && ['admin', 'doctor'].includes(role)
+
   // Agar koi bhi action available na ho to Actions column header hi hide kar dete hain
-  const hasActions = canEdit || page === 'appointments' || page === 'billing'
+  const hasActions = canEdit || canDeleteRecord || page === 'appointments' || page === 'billing'
 
   return (
     <div className="table-panel">
@@ -1097,8 +1206,12 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
               <tr key={row.id}>
                 {keys.map(([key]) => (
                   <td key={key}>
-                    {/* Field type ke hisaab se cell formatting (badge, prescriptions pills, currency, date, time) */}
-                    {key === 'status' ? (
+                    {/* Prescriptions tab par medicine ko pill ki tarah dikhate hain */}
+                    {page === 'prescriptions' && key === 'medicine' ? (
+                      <span className="rx-pill rx-pill--medicine">
+                        <Pill size={12} /> {row.medicine}
+                      </span>
+                    ) : key === 'status' ? (
                       <span className={`status-badge status-badge--${row[key]}`}>
                         <i /> {row[key]}
                       </span>
@@ -1114,7 +1227,7 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
                       ) : (
                         '—'
                       )
-                    ) : key === 'amount' || key === 'consultation_fee' ? (
+                    ) : key === 'amount' || key === 'consultation_fee' || (page === 'billing' && key === 'paid_amount') ? (
                       money(row[key])
                     ) : key === 'appointment_date' || key === 'created_at' ? (
                       dateText(row[key])
@@ -1147,10 +1260,39 @@ function Table({ page, rows, loading, status, paid, edit, remove, role }) {
                           </button>
                         </>
                       )}
-                      {/* Pending bills ke liye Mark paid button */}
+                      {/* Pending bills ke liye Partial aur Mark paid buttons */}
                       {page === 'billing' && row.status === 'pending' && (
-                        <button className="btn-secondary btn-small" title="Mark bill paid" onClick={() => paid(row)}>
-                          <Check size={14} /> Mark paid
+                        <>
+                          <button
+                            className="btn-secondary btn-small btn-partial"
+                            title="Mark bill partially paid"
+                            onClick={() => billStatus(row, 'partial')}
+                          >
+                            Partial
+                          </button>
+                          <button className="btn-secondary btn-small" title="Mark bill paid" onClick={() => paid(row)}>
+                            <Check size={14} /> Mark paid
+                          </button>
+                        </>
+                      )}
+                      {/* Partial bills ke liye Pending amount aur Mark paid button */}
+                      {page === 'billing' && row.status === 'partial' && (
+                        <>
+                          <span className="bill-pending-note" title="Remaining amount">
+                            Pending: {money(Number(row.amount) - Number(row.paid_amount || 0))}
+                          </span>
+                          <button className="btn-secondary btn-small" title="Mark bill paid" onClick={() => paid(row)}>
+                            <Check size={14} /> Mark paid
+                          </button>
+                        </>
+                      )}
+                      {canDeleteRecord && (
+                        <button
+                          className="btn-danger btn-small"
+                          title="Delete medical record"
+                          onClick={() => remove(row)}
+                        >
+                          <Trash2 size={14} /> Delete
                         </button>
                       )}
                       {canEdit && (
@@ -1234,22 +1376,46 @@ function FormModal({ modal, refs, saving, modalError, close, submit }) {
       { name: 'patient_id', label: 'Patient', type: 'select', source: 'patients', required: true },
       { name: 'appointment_id', label: 'Related appointment (optional)', type: 'select', source: 'appointments', optional: true },
       { name: 'amount', label: 'Amount (Rs)', type: 'number', min: '0', step: '0.01', required: true },
+      { name: 'paid_amount', label: 'Paid amount (Rs)', type: 'number', min: '0', step: '0.01', optional: true },
+      { name: 'status', label: 'Payment status', type: 'select', options: ['pending', 'partial', 'paid'], optional: true },
     ],
     records: [
       { name: 'patient_id', label: 'Patient', type: 'select', source: 'patients', required: true },
       { name: 'doctor_id', label: 'Clinician', type: 'select', source: 'doctors', required: true },
       { name: 'diagnosis', label: 'Diagnosis', required: true, wide: true },
       { name: 'treatment', label: 'Treatment notes', type: 'textarea', wide: true },
-      { name: 'medicine', label: 'Prescription medicine' },
-      { name: 'dosage', label: 'Dosage' },
-      { name: 'duration', label: 'Duration' },
     ],
   }
+
+  // Prescription rows state: edit mode mein existing prescriptions se initialize hoti hain
+  // (DB columns: medical_record_id, medication_name, dosage, duration)
+  const [rxRows, setRxRows] = useState(() =>
+    item?.prescriptions?.length
+      ? item.prescriptions.map((rx) => ({
+          medicine: rx.medicine || rx.medication_name || '',
+          dosage: rx.dosage || '',
+          duration: rx.duration || '',
+        }))
+      : [{ medicine: '', dosage: '', duration: '' }],
+  )
+  // Khaali rows nikaal kar serialized JSON hidden input mein bhejte hain
+  const rxJson = JSON.stringify(rxRows.filter((rx) => rx.medicine.trim()))
 
   // Edit mode (item truthy) mein createOnly fields (jaise doctor password) filter out kar dete hain
   const activeFields = (fieldDefs[page] || []).filter((f) => !(item && f.createOnly))
   // Doctors API 'doctor_name' return karti hai jabke form field 'name' hai, isliye dono fallback handle kiye
   const initialValues = item ? { ...item, name: item.name || item.doctor_name || '' } : {}
+
+  // Prescription row update/remove/add helpers (sirf records form ke liye)
+  function updateRx(index, key, value) {
+    setRxRows((current) => current.map((rx, i) => (i === index ? { ...rx, [key]: value } : rx)))
+  }
+  function addRx() {
+    setRxRows((current) => [...current, { medicine: '', dosage: '', duration: '' }])
+  }
+  function removeRx(index) {
+    setRxRows((current) => (current.length === 1 ? current : current.filter((_, i) => i !== index)))
+  }
 
   return (
     // Backdrop par click karne se modal band hota hai (andar click karne par nahi)
@@ -1328,6 +1494,63 @@ function FormModal({ modal, refs, saving, modalError, close, submit }) {
               )
             })}
           </div>
+
+          {/* Prescriptions alag table ki tarah: har row mein medicine/dosage/duration + add/remove controls */}
+          {page === 'records' && (
+            <div className="rx-editor">
+              <div className="rx-editor__head">
+                <span>
+                  <Pill size={14} /> Prescriptions <small>optional</small>
+                </span>
+                <button type="button" className="text-button" onClick={addRx}>
+                  <Plus size={13} /> Add another
+                </button>
+              </div>
+              <input type="hidden" name="prescriptions" value={rxJson} />
+              <div className="rx-editor__grid rx-editor__grid--head" aria-hidden="true">
+                <span>Medicine</span>
+                <span>Dosage</span>
+                <span>Duration</span>
+                <span />
+              </div>
+              {rxRows.map((rx, index) => (
+                <div className="rx-editor__grid" key={index}>
+                  <input
+                    type="text"
+                    placeholder="e.g. Paracetamol"
+                    aria-label={`Medicine ${index + 1}`}
+                    value={rx.medicine}
+                    onChange={(e) => updateRx(index, 'medicine', e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="e.g. 500 mg"
+                    aria-label={`Dosage ${index + 1}`}
+                    value={rx.dosage}
+                    onChange={(e) => updateRx(index, 'dosage', e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    placeholder="e.g. 5 days"
+                    aria-label={`Duration ${index + 1}`}
+                    value={rx.duration}
+                    onChange={(e) => updateRx(index, 'duration', e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    className="icon-button icon-button-danger"
+                    aria-label={`Remove prescription ${index + 1}`}
+                    title="Remove"
+                    disabled={rxRows.length === 1}
+                    onClick={() => removeRx(index)}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="modal-actions">
             <button type="button" className="button button--quiet" onClick={close}>
               Cancel

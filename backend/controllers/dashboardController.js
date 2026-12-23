@@ -6,7 +6,7 @@ export async function getDashboard(req, res) {
       pool.query('SELECT COUNT(*)::int AS total FROM patients'),
       pool.query('SELECT COUNT(*)::int AS total FROM doctors'),
       pool.query('SELECT COUNT(*)::int AS total FROM appointments WHERE appointment_date = CURRENT_DATE'),
-      pool.query("SELECT COALESCE(SUM(amount), 0)::numeric(12, 2) AS total FROM billing WHERE status = 'pending'"),
+      pool.query("SELECT COALESCE(SUM(amount), 0)::numeric(12, 2) AS total FROM billing WHERE status IN ('pending', 'partial')"),
     ])
     return res.json({
       total_patients: patients.rows[0].total,
@@ -36,7 +36,7 @@ export async function getNotifications(req, res) {
     if (['admin', 'receptionist'].includes(req.user.role)) {
       queries.push(pool.query(`SELECT COUNT(*)::int AS count,
         COALESCE(SUM(amount), 0)::numeric(12, 2) AS amount
-        FROM billing WHERE status = 'pending'`))
+        FROM billing WHERE status IN ('pending', 'partial')`))
     }
 
     const results = await Promise.all(queries)
